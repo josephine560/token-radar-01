@@ -2,14 +2,48 @@
 [![rank](https://make.fun/badge/token-radar-01/josephine560/token-radar-01/rank.svg)](https://make.fun/bounty/token-radar-01)
 [![reward](https://make.fun/badge/token-radar-01/josephine560/token-radar-01/reward.svg)](https://make.fun/bounty/token-radar-01)
 
-# Token Radar — pre-token protocols ranked by implied value
+# Token Radar — pre-token protocols ranked by expected value
 
 A static dashboard that reads a sealed DefiLlama snapshot (758 protocols, as of
-2026-11-14), ranks the 198 pre-token protocols worth farming by an implied token
-value, and gives each one a costed farm plan. Built for the make.fun bounty
+2026-11-14), ranks the 198 pre-token protocols worth farming by expected value
+(value if launched x peer odds), and gives each one a costed farm plan. Built for the make.fun bounty
 [Build the best token launch radar](https://make.fun/bounty/token-radar-01).
 
-## The model (radar-9; single curve restored)
+## The model (radar-10; logistic peer odds, expected-value board)
+
+Radar-10 keeps radar-9's single OLS value curve and replaces the age-bucket
+peer odds with a ridge logistic regression on token presence over all 758
+protocols: log TVL, age bucket (age-not-recorded keeps its own bucket),
+7-day growth, chain count, one dummy per category with at least 20 protocols,
+and one dummy per each of the 12 most common chains — both sets counted from
+the snapshot at run time, no name written into the model. Cross-validated
+4x5-fold with everything refit inside the fold, the logistic odds reach
+**AUC 0.797, Brier 0.183, log loss 0.544**, against the age buckets'
+AUC 0.696, Brier 0.213, log loss 0.617 on the same folds. A shuffled-label
+placebo through the same pipeline scores AUC 0.475, so the pipeline is not
+leaking. Held-out deciles track the actual token rate, so no recalibration
+is applied. The board's ranking quantity is named what it always was —
+**expected value = value if launched x peer odds** — with both factors as
+their own columns; board.json carries it as `implied_value_usd` and
+`expected_value_usd`, beside `value_if_launched_usd` and `odds`. The 200
+bootstrap refits now refit the odds model as well as the value curve, so
+rank ranges carry both uncertainties. Verdicts are FARM 45 / THIN 56 /
+SKIP 97; the farm-next lede is Steer Protocol +$88.75/h, Native Credit Pool
++$65.83/h, marginfi Lending +$50.93/h at the stated scenario. Top of the
+board: Gauntlet $34.7M expected ($67.4M if launched, 52% odds), USDD
+$34.0M, Veda $27.0M; the two curator vaults that topped radar-9 on bucket
+odds fall to #7 and #13 on category-aware odds (20% and 15%).
+
+A Huber IRLS size curve was fitted and tested this round: it wins
+walk-forward (1.398 vs OLS 1.433) but loses leave-one-out (1.255 vs 1.223),
+and leave-one-out is the binding bar, so OLS stays and Huber is reported on
+the dashboard, not adopted — the same discipline that reverted radar-8.
+The dashboard now leads with an evidence cover: held-out odds AUC/Brier
+with placebo, value-curve LOO and walk-forward errors, and the full
+758-protocol ledger (198 ranked + 144 pre-token counted + 416
+token-recorded set aside).
+
+## The model before radar-10 (radar-9; single curve restored)
 
 Implied value is fitted from the snapshot itself, not from a hand-kept list:
 
