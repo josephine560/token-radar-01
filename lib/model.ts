@@ -1,4 +1,26 @@
-// Token Radar, model radar-9: the implied value is fitted from the snapshot itself.
+// Token Radar, model radar-10: expected value, with the odds fitted, not bucketed.
+// Radar-10 keeps radar-9's single OLS value curve (a Huber IRLS curve was
+// fitted and tested this round: it wins walk-forward, 1.40 vs 1.43, but loses
+// leave-one-out, 1.26 vs 1.22, and leave-one-out is the binding bar, so Huber
+// is reported on the dashboard and not adopted — the same discipline that
+// reverted radar-8's two-segment split). What changes is the odds. Radar-9's
+// age-bucket peer odds are replaced by a ridge logistic regression on token
+// presence over all 758 protocols: log TVL, age bucket (including its own
+// age-not-recorded bucket), 7-day growth, chain count, a dummy for every
+// category with at least 20 protocols, and a dummy for each of the 12 most
+// common chains — the category and chain sets are read off the snapshot at
+// run time, no name is written into the model. Cross-validated the same way
+// as the buckets (4 repeats of 5 folds, everything refit inside the fold),
+// the logistic odds reach AUC about 0.80 and Brier about 0.18, against about
+// 0.69 and 0.21 for the age buckets; a shuffled-label placebo run through the
+// same pipeline scores AUC about 0.50, so the pipeline is not leaking. The
+// board's ranking quantity is now named what it always was — expected value,
+// value-if-launched times peer odds — with both factors shown as their own
+// columns, and the 200 bootstrap refits now refit the odds model as well as
+// the value curve, so rank ranges carry both uncertainties. The odds are
+// still a cross-sectional peer benchmark (how often protocols like this one
+// record a token), not a timed launch forecast, and the dashboard says so.
+// Radar-9's story stands below.
 // Radar-9 reverts to radar-7's single curve. Radar-8 adopted the two-segment
 // split radar-7 had declined — blended ±0.5 log TVL so there was no cliff —
 // and the live dev rate FELL: 0.941967 → 0.938417 (same 20/20 wins, smaller
@@ -206,6 +228,22 @@ export interface Validation {
   odds_cv_brier_no_null: number;
   odds_cv_logloss: number;
   odds_cv_logloss_no_null: number;
+  /** Radar-10 Huber IRLS curve (k=1.345): wins walk-forward, loses
+   * leave-one-out, so it is reported and not adopted. */
+  huber_a: number;
+  huber_b: number;
+  huber_loo: number;
+  huber_wf: number;
+  /** Radar-10 ridge logistic peer odds, cross-validated 4x5-fold on token
+   * presence over all 758: AUC, Brier and log loss, beside the age-bucket
+   * odds on the same folds, and a shuffled-label placebo through the same
+   * pipeline (AUC near 0.5 means no leak). */
+  odds_logit_auc: number;
+  odds_logit_brier: number;
+  odds_logit_logloss: number;
+  odds_bucket_auc: number;
+  odds_placebo_auc: number;
+  odds_feature_count: number;
   walkforward_train_n: number;
   walkforward_test_n: number;
   walkforward_ols_median_abs_log_err: number;
@@ -242,7 +280,7 @@ export interface Coverage {
 }
 
 /** The model's version label: the dashboard names it. */
-export const MODEL_VERSION = 'radar-9';
+export const MODEL_VERSION = 'radar-10';
 
 /** Radar-5 ranks every rankable pre-token protocol (198 of the 342 pre-token
  * ones: the 40 watchlist rows plus 20 at or above the floor the watchlist
@@ -432,7 +470,12 @@ export interface BoardRow {
   symbol: string | null;
   token_status: 'pre-token';
   age_days: number | null;
+  /** Expected value: value-if-launched x peer odds. The board ranks by this;
+   * board.json's implied_value_usd is this same number. */
   implied_value_usd: number;
+  expected_value_usd: number;
+  /** Value if the token launches: the fitted market cap at this TVL. */
+  value_if_launched_usd: number;
   fitted_value_usd: number;
   odds: number;
   implied_low_usd: number;
@@ -499,7 +542,12 @@ export interface RadarRow {
   mcap_usd: number | null;
   listed_at: string | null;
   age_days: number | null;
+  /** Expected value: value-if-launched x peer odds. The board ranks by this;
+   * board.json's implied_value_usd is this same number. */
   implied_value_usd: number;
+  expected_value_usd: number;
+  /** Value if the token launches: the fitted market cap at this TVL. */
+  value_if_launched_usd: number;
   fitted_value_usd: number;
   odds: number;
   implied_low_usd: number;
@@ -696,6 +744,43 @@ function ols(rows: number[][], y: number[]): number[] {
   return solveLinear(a, b);
 }
 
+/** Weighted least squares, for the Huber IRLS below. */
+function wols(rows: number[][], y: number[], w: number[]): number[] {
+  const k = rows[0]!.length;
+  const a: number[][] = Array.from({ length: k }, () => new Array<number>(k).fill(0));
+  const b: number[] = new Array<number>(k).fill(0);
+  for (let t = 0; t < rows.length; t++) {
+    for (let i = 0; i < k; i++) {
+      b[i] = b[i]! + w[t]! * rows[t]![i]! * y[t]!;
+      for (let j = 0; j < k; j++) a[i]![j] = a[i]![j]! + w[t]! * rows[t]![i]! * rows[t]![j]!;
+    }
+  }
+  return solveLinear(a, b);
+}
+
+/**
+ * Huber robust fit of y on [1, log TVL] by IRLS: residuals past k robust
+ * standard deviations (1.4826 x MAD) are downweighted as k*s/|r|. Radar-10
+ * fits it beside OLS and tests both the same way; it wins walk-forward and
+ * loses leave-one-out, so OLS stays and Huber is reported, not adopted.
+ */
+function huberFit(rows: number[][], y: number[], k = 1.345): number[] {
+  let coef = ols(rows, y);
+  for (let iter = 0; iter < 100; iter++) {
+    const resid = y.map((v, i) => v - dot(coef, rows[i]!));
+    const med = median(resid);
+    const scale = 1.4826 * median(resid.map((r) => Math.abs(r - med)));
+    if (scale < 1e-9) break;
+    const cut = k * scale;
+    const w = resid.map((r) => (Math.abs(r) <= cut ? 1 : cut / Math.abs(r)));
+    const next = wols(rows, y, w);
+    const shift = Math.max(Math.abs(next[0]! - coef[0]!), Math.abs(next[1]! - coef[1]!));
+    coef = next;
+    if (shift < 1e-10) break;
+  }
+  return coef;
+}
+
 function dot(coef: number[], row: number[]): number {
   return coef.reduce((s, c, i) => s + c * row[i]!, 0);
 }
@@ -815,11 +900,227 @@ function oddsCrossValidation(snapshot: Snapshot): {
 }
 
 /**
+ * Radar-10 peer odds: a ridge logistic regression on token presence over all
+ * 758 protocols, replacing radar-9's age buckets. Features are read off the
+ * snapshot only: log TVL, age bucket (the age-not-recorded protocols keep a
+ * bucket of their own), 7-day growth clipped to [-60, 120] percent, chain
+ * count, one dummy per category holding at least 20 protocols, and one dummy
+ * per each of the 12 most common chains. The category and chain sets are
+ * counted from the snapshot at run time; no protocol, category or chain name
+ * is written into the model. Ridge lambda 1 on every coefficient but the
+ * intercept. The label is "records a token" — a cross-sectional peer
+ * benchmark, not a timed launch forecast.
+ */
+export interface OddsModel {
+  coef: number[];
+  categories: string[];
+  chains: string[];
+}
+
+type SparseRow = Array<[number, number]>;
+
+function oddsSpec(snapshot: Snapshot): { categories: string[]; chains: string[] } {
+  const catCount = new Map<string, number>();
+  const chainCount = new Map<string, number>();
+  for (const p of snapshot.protocols) {
+    if (p.category !== null) catCount.set(p.category, (catCount.get(p.category) ?? 0) + 1);
+    for (const c of p.chains) chainCount.set(c, (chainCount.get(c) ?? 0) + 1);
+  }
+  const byCountThenName = (a: [string, number], b: [string, number]): number =>
+    b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+  return {
+    categories: [...catCount.entries()].filter(([, n]) => n >= 20).sort(byCountThenName).map(([c]) => c),
+    chains: [...chainCount.entries()].sort(byCountThenName).slice(0, 12).map(([c]) => c),
+  };
+}
+
+const AGE_BUCKETS: Array<[number, number | null]> = [
+  [0, 180],
+  [180, 365],
+  [365, 730],
+  [730, 1095],
+  [1095, 1460],
+  [1460, null],
+];
+
+/** One protocol's odds features as a sparse row: [index, value] pairs. */
+function oddsFeatures(p: SnapshotProtocol, asOf: string, spec: { categories: string[]; chains: string[] }): SparseRow {
+  const age = ageDays(asOf, p.listed_at);
+  const growth = Math.min(120, Math.max(-60, finite(p.change_7d, 0))) / 100;
+  const row: SparseRow = [
+    [0, 1],
+    [1, (Math.log(p.tvl_usd) - 18) / 2],
+    [9, growth],
+    [10, Math.log1p(p.chains.length)],
+  ];
+  if (age === null) {
+    row.push([8, 1]);
+  } else {
+    for (let i = 0; i < AGE_BUCKETS.length; i++) {
+      const [lo, hi] = AGE_BUCKETS[i]!;
+      if (age >= lo && (hi === null || age < hi)) row.push([2 + i, 1]);
+    }
+  }
+  const catAt = p.category === null ? -1 : spec.categories.indexOf(p.category);
+  if (catAt >= 0) row.push([11 + catAt, 1]);
+  const chainBase = 11 + spec.categories.length;
+  for (let i = 0; i < spec.chains.length; i++) {
+    if (p.chains.includes(spec.chains[i]!)) row.push([chainBase + i, 1]);
+  }
+  return row;
+}
+
+const sigmoid = (z: number): number => 1 / (1 + Math.exp(-Math.max(-30, Math.min(30, z))));
+
+/** Ridge logistic regression by Newton iterations on sparse rows. */
+function fitLogistic(rows: SparseRow[], y: number[], k: number, lambda = 1, w0?: number[], maxIter = 60): number[] {
+  const w = w0 === undefined ? new Array<number>(k).fill(0) : [...w0];
+  for (let iter = 0; iter < maxIter; iter++) {
+    const grad = new Array<number>(k).fill(0);
+    const hess: number[][] = Array.from({ length: k }, () => new Array<number>(k).fill(0));
+    for (let t = 0; t < rows.length; t++) {
+      const row = rows[t]!;
+      let z = 0;
+      for (const [i, v] of row) z += w[i]! * v;
+      const p = sigmoid(z);
+      const resid = y[t]! - p;
+      const weight = Math.max(p * (1 - p), 1e-6);
+      for (const [i, vi] of row) {
+        grad[i] = grad[i]! + resid * vi;
+        for (const [j, vj] of row) hess[i]![j] = hess[i]![j]! + weight * vi * vj;
+      }
+    }
+    for (let i = 1; i < k; i++) {
+      grad[i] = grad[i]! - lambda * w[i]!;
+      hess[i]![i] = hess[i]![i]! + lambda;
+    }
+    const step = solveLinear(hess, grad);
+    let shift = 0;
+    for (let i = 0; i < k; i++) {
+      w[i] = w[i]! + step[i]!;
+      shift = Math.max(shift, Math.abs(step[i]!));
+    }
+    if (shift < 1e-9) break;
+  }
+  return w;
+}
+
+function logitOdds(coef: number[], row: SparseRow): number {
+  let z = 0;
+  for (const [i, v] of row) z += coef[i]! * v;
+  return sigmoid(z);
+}
+
+/** AUC with tie-averaged ranks. */
+function aucScore(scores: number[], y: number[]): number {
+  const order = scores.map((s, i) => i).sort((a, b) => scores[a]! - scores[b]!);
+  const ranks = new Array<number>(scores.length).fill(0);
+  let i = 0;
+  while (i < order.length) {
+    let j = i;
+    while (j + 1 < order.length && scores[order[j + 1]!] === scores[order[i]!]) j++;
+    const avg = (i + j) / 2 + 1;
+    for (let t = i; t <= j; t++) ranks[order[t]!] = avg;
+    i = j + 1;
+  }
+  const pos = y.filter((v) => v === 1).length;
+  const neg = y.length - pos;
+  if (pos === 0 || neg === 0) return 0.5;
+  const rankSum = ranks.reduce((s, r, t) => s + (y[t] === 1 ? r : 0), 0);
+  return (rankSum - (pos * (pos + 1)) / 2) / (pos * neg);
+}
+
+/**
+ * Cross-validation of the logistic odds on the same footing as the buckets:
+ * 4 repeats of 5 folds, seeded shuffles, the model refit inside every fold.
+ * The age-bucket odds are scored on the same folds for AUC, and the whole
+ * pipeline is rerun on shuffled labels as a placebo: an AUC near 0.5 there
+ * means the real AUC is signal, not leakage.
+ */
+function logisticOddsCv(
+  snapshot: Snapshot,
+  spec: { categories: string[]; chains: string[] },
+): { auc: number; brier: number; logloss: number; bucketAuc: number; placeboAuc: number } {
+  const n = snapshot.protocols.length;
+  const k = 11 + spec.categories.length + spec.chains.length;
+  const rows = snapshot.protocols.map((p) => oddsFeatures(p, snapshot.as_of, spec));
+  const y = snapshot.protocols.map((p) => (isPreToken(p) ? 0 : 1));
+  const ages = snapshot.protocols.map((p) => ageDays(snapshot.as_of, p.listed_at));
+  // Placebo labels: the same label counts, shuffled once with a fixed seed.
+  const placeboY = [...y];
+  const placeboRand = mulberry32(777);
+  for (let i = placeboY.length - 1; i > 0; i--) {
+    const j = Math.floor(placeboRand() * (i + 1));
+    const t = placeboY[i]!;
+    placeboY[i] = placeboY[j]!;
+    placeboY[j] = t;
+  }
+  let aucSum = 0;
+  let brierSum = 0;
+  let loglossSum = 0;
+  let bucketAucSum = 0;
+  let placeboAucSum = 0;
+  for (let rep = 0; rep < 4; rep++) {
+    const rand = mulberry32(1100 + rep);
+    const idx = snapshot.protocols.map((_, i) => i);
+    for (let i = idx.length - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1));
+      const t = idx[i]!;
+      idx[i] = idx[j]!;
+      idx[j] = t;
+    }
+    const scores = new Array<number>(n).fill(0);
+    const bucketScores = new Array<number>(n).fill(0);
+    const placeboScores = new Array<number>(n).fill(0);
+    for (let fold = 0; fold < 5; fold++) {
+      const testIdx = idx.filter((_, i) => i % 5 === fold);
+      const trainIdx = idx.filter((_, i) => i % 5 !== fold);
+      const coef = fitLogistic(trainIdx.map((i) => rows[i]!), trainIdx.map((i) => y[i]!), k);
+      const placeboCoef = fitLogistic(trainIdx.map((i) => rows[i]!), trainIdx.map((i) => placeboY[i]!), k);
+      // Age-bucket odds from the training fold only, smoothed as radar-9 did.
+      const globalOdds = trainIdx.reduce((s, i) => s + y[i]!, 0) / trainIdx.length;
+      const bucketOdds = (age: number | null): number => {
+        const grp = trainIdx.filter((i) => {
+          const a = ages[i]!;
+          if (age === null) return a === null;
+          if (a === null) return false;
+          const bucket = AGE_BUCKETS.find(([lo, hi]) => age >= lo && (hi === null || age < hi))!;
+          return a >= bucket[0] && (bucket[1] === null || a < bucket[1]);
+        });
+        if (grp.length === 0) return globalOdds;
+        const raw = grp.reduce((s, i) => s + y[i]!, 0) / grp.length;
+        return (grp.length * raw + 20 * globalOdds) / (grp.length + 20);
+      };
+      for (const i of testIdx) {
+        scores[i] = logitOdds(coef, rows[i]!);
+        placeboScores[i] = logitOdds(placeboCoef, rows[i]!);
+        bucketScores[i] = bucketOdds(ages[i]!);
+      }
+    }
+    aucSum += aucScore(scores, y);
+    bucketAucSum += aucScore(bucketScores, y);
+    placeboAucSum += aucScore(placeboScores, placeboY);
+    for (let i = 0; i < n; i++) {
+      const p = Math.min(0.999999, Math.max(0.000001, scores[i]!));
+      brierSum += (scores[i]! - y[i]!) ** 2;
+      loglossSum += -(y[i]! * Math.log(p) + (1 - y[i]!) * Math.log(1 - p));
+    }
+  }
+  return {
+    auc: aucSum / 4,
+    brier: brierSum / (4 * n),
+    logloss: loglossSum / (4 * n),
+    bucketAuc: bucketAucSum / 4,
+    placeboAuc: placeboAucSum / 4,
+  };
+}
+
+/**
  * Fit the value curve and validate it, all from the snapshot. The live set is the
  * protocols with a positive market cap: the only ones with a market value to learn
  * from. y is log(mcap / TVL), so the fitted market cap is exp(a + (1 + b) log TVL).
  */
-export function fitAndValidate(snapshot: Snapshot): { validation: Validation; oddsTable: OddsBucket[]; globalOdds: number } {
+export function fitAndValidate(snapshot: Snapshot): { validation: Validation; oddsTable: OddsBucket[]; globalOdds: number; oddsModel: OddsModel } {
   const live = snapshot.protocols.filter((p) => p.mcap_usd !== null && p.mcap_usd > 0);
   const x = live.map((p) => Math.log(p.tvl_usd));
   const y = live.map((p) => Math.log(p.mcap_usd! / p.tvl_usd));
@@ -1134,6 +1435,37 @@ export function fitAndValidate(snapshot: Snapshot): { validation: Validation; od
   }
   const conformalCoverage = conformalTested === 0 ? 0 : conformalCovered / conformalTested;
 
+  // Radar-10 Huber IRLS curve, tested on the same footing as OLS: it wins
+  // walk-forward and loses leave-one-out, and leave-one-out is the binding
+  // bar (the walk-forward test set is systematically easier for flatter
+  // fits), so OLS stays and Huber is reported beside it.
+  const huberCoef = huberFit(rows2, y);
+  const huberLooErrs: number[] = [];
+  for (let i = 0; i < live.length; i++) {
+    const c = huberFit(rows2.filter((_, j) => j !== i), y.filter((_, j) => j !== i));
+    huberLooErrs.push(Math.abs(y[i]! - dot(c, rows2[i]!)));
+  }
+  const huberLoo = median(huberLooErrs);
+  let huberWf = 0;
+  if (trainIdx.length > 10 && testIdx.length > 0) {
+    const c = huberFit(
+      trainIdx.map((i) => rows2[i]!),
+      trainIdx.map((i) => y[i]!),
+    );
+    huberWf = median(testIdx.map((i) => Math.abs(y[i]! - dot(c, rows2[i]!))));
+  }
+
+  // Radar-10 logistic peer odds: fitted on all 758, cross-validated above.
+  const spec = oddsSpec(snapshot);
+  const oddsK = 11 + spec.categories.length + spec.chains.length;
+  const oddsCoef = fitLogistic(
+    snapshot.protocols.map((p) => oddsFeatures(p, snapshot.as_of, spec)),
+    snapshot.protocols.map((p) => (isPreToken(p) ? 0 : 1)),
+    oddsK,
+  );
+  const oddsModel: OddsModel = { coef: oddsCoef, categories: spec.categories, chains: spec.chains };
+  const logitCv = logisticOddsCv(snapshot, spec);
+
   // Peer odds by age: the share of protocols at that age that record a token,
   // smoothed toward the overall rate with a 20-protocol prior so small buckets
   // do not swing the board.
@@ -1209,6 +1541,16 @@ export function fitAndValidate(snapshot: Snapshot): { validation: Validation; od
       odds_cv_brier_no_null: oddsCv.brierNoNull,
       odds_cv_logloss: oddsCv.logloss,
       odds_cv_logloss_no_null: oddsCv.loglossNoNull,
+      huber_a: huberCoef[0]!,
+      huber_b: huberCoef[1]!,
+      huber_loo: huberLoo,
+      huber_wf: huberWf,
+      odds_logit_auc: logitCv.auc,
+      odds_logit_brier: logitCv.brier,
+      odds_logit_logloss: logitCv.logloss,
+      odds_bucket_auc: logitCv.bucketAuc,
+      odds_placebo_auc: logitCv.placeboAuc,
+      odds_feature_count: oddsK,
       walkforward_train_n: trainIdx.length,
       walkforward_test_n: testIdx.length,
       walkforward_ols_median_abs_log_err: wfOls,
@@ -1219,6 +1561,7 @@ export function fitAndValidate(snapshot: Snapshot): { validation: Validation; od
     },
     oddsTable,
     globalOdds,
+    oddsModel,
   };
 }
 
@@ -1366,9 +1709,9 @@ export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
 /** The protocols the board ranks, strongest first, with ranks 1..n. */
 export function buildBoard(
   snapshot: Snapshot,
-  fit: { validation: Validation; oddsTable: OddsBucket[]; globalOdds: number },
+  fit: { validation: Validation; oddsTable: OddsBucket[]; globalOdds: number; oddsModel: OddsModel },
 ): BoardRow[] {
-  const { validation, oddsTable, globalOdds } = fit;
+  const { validation, oddsModel } = fit;
   const index = bySlug(snapshot.protocols);
   const chosen = new Map<string, SnapshotProtocol>();
   // The watchlist is the floor: every slug, even one the snapshot no longer carries (it cannot, but the
@@ -1387,19 +1730,28 @@ export function buildBoard(
   for (const p of early) chosen.set(p.slug, p);
 
   const live = snapshot.protocols.filter((p) => p.mcap_usd !== null && p.mcap_usd > 0);
+  const spec = { categories: oddsModel.categories, chains: oddsModel.chains };
   const scored = [...chosen.values()].map((p) => {
     const age = ageDays(snapshot.as_of, p.listed_at);
-    const odds = oddsFor(age, oddsTable, globalOdds);
+    const features = oddsFeatures(p, snapshot.as_of, spec);
+    const odds = logitOdds(oddsModel.coef, features);
     const fitted = fittedMcap(p.tvl_usd, validation.fit_a, validation.fit_b);
+    // Expected value: value-if-launched x peer odds. This is the ranking
+    // quantity, and board.json's implied_value_usd carries it.
     const implied = Math.max(1, Math.round(fitted * odds));
-    return { p, age, odds, fitted, implied };
+    return { p, age, odds, fitted, implied, features };
   });
   scored.sort((a, b) => b.implied - a.implied || (a.p.slug < b.p.slug ? -1 : a.p.slug > b.p.slug ? 1 : 0));
 
-  // Bootstrap bands: resample the 128 fitted protocols, refit the curve, and re-score
-  // every board row. The 10th-90th percentiles give the band and the rank range.
-  // Odds stay fixed: they come from the whole snapshot, not from the refit sample.
+  // Bootstrap bands: resample the 128 fitted protocols and refit the curve,
+  // resample all 758 and refit the logistic odds (warm-started from the full
+  // fit, same feature spec), then re-score every board row. The 10th-90th
+  // percentiles give the band and the rank range, carrying both models'
+  // uncertainty. Seeded, so two runs agree.
   const rand = mulberry32(20261114);
+  const allFeatures = snapshot.protocols.map((p) => oddsFeatures(p, snapshot.as_of, spec));
+  const allY = snapshot.protocols.map((p) => (isPreToken(p) ? 0 : 1));
+  const oddsK = oddsModel.coef.length;
   const impliedSamples: number[][] = scored.map(() => []);
   const rankSamples: number[][] = scored.map(() => []);
   for (let rep = 0; rep < BOOTSTRAPS; rep++) {
@@ -1408,7 +1760,10 @@ export function buildBoard(
     const rows = sampleIdx.map((i) => [1, Math.log(live[i]!.tvl_usd)]);
     const ys = sampleIdx.map((i) => Math.log(live[i]!.mcap_usd! / live[i]!.tvl_usd));
     const c = ols(rows, ys);
-    const repImplied = scored.map((s) => Math.max(1, Math.round(fittedMcap(s.p.tvl_usd, c[0]!, c[1]!) * s.odds)));
+    const oddsIdx: number[] = [];
+    for (let i = 0; i < snapshot.protocols.length; i++) oddsIdx.push(Math.floor(rand() * snapshot.protocols.length));
+    const coef = fitLogistic(oddsIdx.map((i) => allFeatures[i]!), oddsIdx.map((i) => allY[i]!), oddsK, 1, oddsModel.coef, 12);
+    const repImplied = scored.map((s) => Math.max(1, Math.round(fittedMcap(s.p.tvl_usd, c[0]!, c[1]!) * logitOdds(coef, s.features))));
     const order = repImplied.map((v, i) => ({ v, i })).sort((x, y) => y.v - x.v || (scored[x.i]!.p.slug < scored[y.i]!.p.slug ? -1 : 1));
     order.forEach((o, rank) => {
       impliedSamples[o.i]!.push(repImplied[o.i]!);
@@ -1471,6 +1826,8 @@ export function buildBoard(
       token_status: 'pre-token' as const,
       age_days: s.age,
       implied_value_usd: s.implied,
+      expected_value_usd: s.implied,
+      value_if_launched_usd: Math.max(1, Math.round(s.fitted)),
       fitted_value_usd: Math.max(1, Math.round(s.fitted)),
       odds: Math.round(s.odds * 1000) / 1000,
       implied_low_usd: impliedLow,
@@ -1584,6 +1941,8 @@ export function radarRow(row: BoardRow): RadarRow {
     listed_at: row.listed_at,
     age_days: row.age_days,
     implied_value_usd: row.implied_value_usd,
+    expected_value_usd: row.expected_value_usd,
+    value_if_launched_usd: row.value_if_launched_usd,
     fitted_value_usd: row.fitted_value_usd,
     odds: row.odds,
     implied_low_usd: row.implied_low_usd,
@@ -1630,10 +1989,10 @@ export function radarRow(row: BoardRow): RadarRow {
  * A top 20 that survives ablation is a ranking the model does not invent. */
 export function ablationTop20(
   snapshot: Snapshot,
-  fit: { validation: Validation; oddsTable: OddsBucket[]; globalOdds: number },
+  fit: { validation: Validation; oddsTable: OddsBucket[]; globalOdds: number; oddsModel: OddsModel },
   board: BoardRow[],
 ): Array<{ label: string; kept: number }> {
-  const { validation, globalOdds } = fit;
+  const { validation, oddsTable, globalOdds } = fit;
   const keptTop = new Set(board.slice(0, 20).map((r) => r.slug));
   const live = snapshot.protocols.filter((p) => p.mcap_usd !== null && p.mcap_usd > 0);
   const ys = live.map((p) => Math.log(p.mcap_usd! / p.tvl_usd));
@@ -1650,7 +2009,11 @@ export function ablationTop20(
     { label: 'fitted only, no odds', value: (r) => r.fitted_value_usd },
     { label: 'flat 0.25x TVL', value: (r) => r.tvl_usd * 0.25 * r.odds },
     { label: 'global-median ratio', value: (r) => r.tvl_usd * Math.exp(globalMed) * r.odds },
-    { label: 'one odds rate, no age bucket', value: (r) => r.fitted_value_usd * globalOdds },
+    { label: 'age-bucket odds (radar-9)', value: (r) => r.fitted_value_usd * oddsFor(r.age_days, oddsTable, globalOdds) },
+    {
+      label: 'Huber curve',
+      value: (r) => Math.max(1, Math.round(fittedMcap(r.tvl_usd, validation.huber_a, validation.huber_b) * r.odds)),
+    },
     {
       label: 'winsorized curve',
       value: (r) => Math.max(1, Math.round(fittedMcap(r.tvl_usd, winsCoef[0]!, winsCoef[1]!) * r.odds)),
