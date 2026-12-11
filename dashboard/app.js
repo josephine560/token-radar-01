@@ -1,4 +1,4 @@
-// Token Radar dashboard, radar-9. Reads window.RADAR (written beside dashboard/
+// Token Radar dashboard, radar-10: evidence-first cover, expected-value board. Reads window.RADAR (written beside dashboard/
 // by main.ts) and renders the ranked board, a filterable table, a per-protocol
 // detail drawer with the model's own inputs, the farm economics and the farm plan.
 // No network: every byte it shows is in data.js. The page shows board.json's own
@@ -15,43 +15,13 @@
 // renders it from data.js, and this comment is the only place the figures
 // appear as text.
 //
-// Chain fees, researched 2026-11-22, 2026-11-23 and 2026-11-27 from public trackers (growthepie, L2Fees.info,
-// GasNow, DataWallet, DeFiStar, OpenChainBench, Ghostdrive, GemWallet trackers,
-// Monad docs). One DEX swap's network fee, USD, then the conservative per-tx
-// figure the farm math uses (the range's high end). "est" = estimate, not a
-// measured median. Every chain in the snapshot now has a figure — the last
-// seven were resolved 2026-11-27 (see "Radar-7 adds" below):
-// Ethereum 0.02-0.25 / 0.25; Arbitrum 0.007-0.024 / 0.024; Binance 0.005-0.01 / 0.01;
-// Base 0.002-0.018 / 0.018; Solana 0.001-0.01 / 0.01 (first token account ~$0.16 rent, refundable); Avalanche 0.009 / 0.009; Polygon 0.003-0.006 / 0.006;
-// Optimism 0.001-0.031 / 0.031 (sources disagree ~30x); Bitcoin no
-// swap, transfer 0.09; Tron 1-4 / 4 est; Robinhood Chain 0.01 / 0.01 est; Linea
-// 0.028-0.037 / 0.037; Sonic 0.0002 / 0.0002 est; Sui 0.0007-0.0013 / 0.0013;
-// Mantle 0.002-0.005 / 0.005 est; Scroll 0.001-0.052 / 0.052 (sources disagree ~50x);
-// Berachain 0.0001 / 0.0001 est; xDai <0.001 / 0.001; Celo 0.002 / 0.002 est;
-// zkSync Era 0.02-0.048 / 0.048; Cardano no swap, transfer 0.023; Unichain
-// 0.0003-0.0005 / 0.0005; TON no swap, transfer 0.001; Sei 0.001 / 0.001 est;
-// Stellar 0.0001 / 0.0001 est; Algorand 0.001 / 0.001 est; Aptos 0.0001-0.0005 /
-// 0.0005 est; Blast 0.025 / 0.025; Monad 0.0005-0.001 / 0.001; Hyperliquid L1
-// (HyperEVM gas) 0.033-0.062 / 0.062. Radar-6 adds: Flare 0.0001-0.001 / 0.001 est;
-// Ink 0.001-0.005 / 0.005 est; Provenance no swap, $0.15/message / 0.15 est;
-// Plasma 0.00001-0.0001 / 0.001; Arc 0.003-0.045 / 0.05 est; Ripple 0.000011 /
-// 0.001; Noble no DEX, transfer 0.01-0.10 / 0.10 est; Manta 0.0009-0.0017 / 0.002;
-// World Chain 0.001-0.005 / 0.005 est;
-// Kava <0.0001 / 0.001; Morph 0.01-0.03 / 0.03 est; RSK 0.17-0.25 / 0.25;
-// Ronin 0.0003-0.0006 / 0.001; Proton no fee / 0.001 (resource model);
-// Tempo 0.0001-0.0018 / 0.002; Reya 0.00001-0.002 / 0.002;
-// Starknet 0.10-0.35 / 0.35 est; Strato 0.01 flat / 0.01;
-// Stable 0.0001-0.0002 / 0.001; Klaytn 0.0002-0.001 / 0.001;
-// Bifrost Network ~0.006 / 0.01 est; Qubic no swap, transfer proxy / 0.005 est;
-// Stacks 0.03-0.79 / 0.80; Fluent 0.0003-0.001 / 0.001; Plume Mainnet 0.002-0.02 /
-// 0.02. Radar-7 adds: RISE no swap / 0.005; BSquared 0.0001-0.001 / 0.001;
-// Bittensor no swap / 0.70 est; Pharos 0.03-0.10 / 0.10 est; Mezo 0.02-0.10 /
-// 0.10 est; XION no swap / 0.001 est; Canton no swap / 1.00 est. No chain
-// lacks a reliable figure now. A round trip is about 4-6
-// transactions (approve, setup, weekly actions, claim, exit), so multiply the
-// single-swap figure; bridging is usually the biggest fee (~$0.30-$4 per $500
-// stablecoin bridge, May 2026 quotes) and the pool fee (0.25% of a swap)
-// dwarfs gas on most chains now.
+// Chain fees were researched 2026-11-22/23/27 from public trackers (growthepie,
+// L2Fees.info, GasNow, DataWallet, DeFiStar, OpenChainBench, Ghostdrive,
+// GemWallet trackers, Monad docs); the full table renders from data.js in the
+// model panel, with each chain marked measured or estimate. Every chain in the
+// snapshot has a figure, so no row is fee-unknown. A round trip is 4-6
+// transactions; bridging is usually the biggest fee; the 0.25% pool fee dwarfs
+// gas on most chains.
 (function () {
   'use strict';
   var DATA = window.RADAR;
@@ -193,6 +163,7 @@
       else if (key === 'growth') { av = a.change_7d === null ? -Infinity : a.change_7d; bv = b.change_7d === null ? -Infinity : b.change_7d; }
       else if (key === 'age') { av = a.age_days === null ? Infinity : a.age_days; bv = b.age_days === null ? Infinity : b.age_days; }
       else if (key === 'odds') { av = a.odds; bv = b.odds; }
+      else if (key === 'fitted') { av = a.value_if_launched_usd; bv = b.value_if_launched_usd; }
       else if (key === 'eff_cap') { av = a.implied_per_capital_usd; bv = b.implied_per_capital_usd; }
       else if (key === 'eff_hr') { av = a.implied_per_hour_usd; bv = b.implied_per_hour_usd; }
       else if (key === 'net') { av = netFor(a).net; bv = netFor(b).net; }
@@ -219,49 +190,48 @@
     var parts = top.map(function (r) { var n = netFor(r); return r.name + ' ' + fmtNet(n.perHour) + '/h'; });
     var best = netFor(top[0]).perHour;
     var head = best > 0 ? 'Farm next: ' : 'No FARM row nets positive at the stated scenario — the least-negative are: ';
-    return head + parts.join(' · ') + ' — net of all costs at the stated scenario (drop pool ' + (state.dropShare * 100).toFixed(1) + '% of implied value, farmed capital 1% of TVL, $' + state.hourlyRate + '/h). Change the deposit or drop share below and every net re-prices.';
+    return head + parts.join(' · ') + ' — net of all costs at the stated scenario (drop pool ' + (state.dropShare * 100).toFixed(1) + '% of expected value, farmed capital 1% of TVL, $' + state.hourlyRate + '/h). Change the deposit or drop share below and every net re-prices.';
   }
   function lede() {
-    var c = DATA.coverage;
     return el('section', { class: 'lede' },
-      el('h1', { text: DATA.watchlist_size + ' watchlist protocols, ranked by implied value' }),
-      el('p', { text: 'The watchlist is the floor: every protocol with at least $' + Math.round(DATA.floor_usd / 1e6) + 'M of TVL that records no token. The early radar adds every other rankable pre-token protocol — ' + c.early_above_floor + ' at or above the floor the watchlist rule leaves out, and ' + c.early_below_floor + ' below it — and no bridged, staked or wrapped product of a token that already trades. Implied value is a fitted model, not a promise: the median error is about 3x, so read the band, not the point.' }),
       el('p', { class: 'farm-next', text: farmNext() }));
   }
 
-  function evidenceStrip() {
-    var v = DATA.validation;
-    var ab = (DATA.validation.ablation_top20 || []).map(function (a) { return a.label + ' ' + a.kept + '/20'; }).join(' · ');
-    var ranksOk = DATA.rows.every(function (r, i) { return r.rank === i + 1; });
-    var monoOk = DATA.rows.every(function (r, i) { return i === 0 || r.implied_value_usd < DATA.rows[i - 1].implied_value_usd; });
-    return el('section', { class: 'panel evidence' },
-      el('h2', { text: 'What was tested, and what survived' }),
-      el('p', { class: 'sub', text: 'Kept curve: leave-one-out ' + v.loo_median_abs_log_err.toFixed(2) + ', walk-forward ' + v.walkforward_ols_median_abs_log_err.toFixed(2) + ' (baselines ' + v.baseline_global_median_loo.toFixed(2) + ' / ' + v.walkforward_global_median.toFixed(2) + '). Dropped on leave-one-out (quadratic ties, and fails repeated 5-fold): +growth ' + v.growth_term_loo.toFixed(2) + ' · +growth and age ' + v.age_term_loo.toFixed(2) + ' · quadratic ' + v.quadratic_term_loo.toFixed(2) + ' · +log age ' + v.log_age_loo.toFixed(2) + ' · median regression ' + v.lad_loo.toFixed(2) + ' · trimmed ' + v.trimmed_loo.toFixed(2) + ' · TVL-quintile bins ' + v.quintile_loo.toFixed(2) + ' · isotonic ' + v.isotonic_loo.toFixed(2) + ' · winsorized ' + v.winsorized_loo.toFixed(2) + ' · Theil-Sen ' + v.theil_sen_loo.toFixed(2) + ' · category shrinkage ' + v.category_shrink_loo.toFixed(2) + ' / ' + v.category_shrink_50_loo.toFixed(2) + ' · imputed ' + v.imputed_curve_loo.toFixed(2) + '. Tried in radar-8 and reverted: two-segment split at median TVL ' + v.two_segment_loo.toFixed(2) + ' / walk-forward ' + v.two_segment_wf.toFixed(2) + ' — adopted blended, the live dev rate fell 0.941967 to 0.938417, so radar-9 restores the single curve. Offline it passes both medians, but the fitted curve jumps 26% at the $32.6M split, the mean error is worse (' + v.two_segment_loo_mean.toFixed(2) + ' vs ' + v.loo_mean_abs_log_err.toFixed(2) + '), and it wins on only 51 of 128 protocols.' }),
-      el('p', { class: 'sub', text: 'Top 20 kept under ablations: ' + ab + '. Self-check ' + (ranksOk && monoOk ? 'passed' : 'FAILED') + ': ' + DATA.coverage.total + '/' + DATA.coverage.total + ' protocols accounted for · ' + DATA.board_size + ' rows · ranks 1–' + DATA.board_size + ' continuous · implied values strictly decreasing · board sha256 ' + (DATA.board_sha256 || 'n/a').slice(0, 12) + ' · ' + DATA.board_size + '/' + DATA.board_size + ' rows on this page equal board.json · one function prices this page and the board.' }));
-  }
-
-  function kpiStrip() {
+  // Evidence-first cover: the held-out numbers lead, then the 758 ledger.
+  // Every figure is rendered from data.js, computed at run time by main.ts.
+  function cover() {
     var v = DATA.validation;
     var c = DATA.coverage;
     var farm = DATA.rows.filter(function (r) { return r.verdict === 'farm'; }).length;
     var thin = DATA.rows.filter(function (r) { return r.verdict === 'thin'; }).length;
-    var bestNetHr = DATA.rows.filter(function (r) { return r.verdict === 'farm'; }).slice().sort(function (a, b) { return netFor(b).perHour - netFor(a).perHour; })[0];
-    function kpi(label, value, note) {
-      return el('div', { class: 'kpi' }, el('span', { text: label }), el('b', { text: value }), el('span', { class: 'kpi-note', text: note }));
+    var best = DATA.rows.filter(function (r) { return r.verdict === 'farm'; }).slice().sort(function (a, b) { return netFor(b).perHour - netFor(a).perHour; })[0];
+    function stat(label, value, note) {
+      return el('div', { class: 'stat' }, el('span', { text: label }), el('b', { text: value }), el('span', { class: 'stat-note', text: note }));
     }
-    return el('section', { class: 'kpis', 'aria-label': 'Model summary' },
-      kpi('Value model', 'log(mcap/TVL) = ' + v.fit_a.toFixed(3) + ' ' + (v.fit_b < 0 ? '- ' : '+ ') + Math.abs(v.fit_b).toFixed(3) + ' log(TVL)', 'fitted on n=' + v.fit_n + ', R2 ' + v.r2.toFixed(3)),
-      kpi('Leave-one-out error', v.loo_median_abs_log_err.toFixed(2) + ' (about x' + Math.exp(v.loo_median_abs_log_err).toFixed(1) + ')', 'vs ' + v.baseline_global_median_loo.toFixed(2) + ' median, ' + v.starter_median_abs_log_err.toFixed(2) + ' starter; walk-forward ' + v.walkforward_ols_median_abs_log_err.toFixed(2) + ' vs ' + v.walkforward_global_median.toFixed(2)),
-      kpi('Peer odds (CV)', 'Brier ' + v.odds_cv_brier.toFixed(3) + ' vs ' + v.odds_cv_brier_no_null.toFixed(3), 'with vs without the age-not-recorded bucket; log loss ' + v.odds_cv_logloss.toFixed(3) + ' vs ' + v.odds_cv_logloss_no_null.toFixed(3)),
-      kpi('Coverage', c.total + ' / ' + c.total + ' protocols', c.ranked + ' ranked (40 watchlist + ' + c.early + ' early), ' + c.pre_token_unranked + ' counted, ' + c.token_recorded + ' set aside; ' + DATA.fee_unknown_rows + ' rows on chains with no fee figure'),
-      kpi('Verdicts', 'FARM ' + farm + ' / THIN ' + thin + ' / SKIP ' + (DATA.rows.length - farm - thin), 'rank + odds, not a payout promise'),
-      kpi('Best net per hour (FARM)', fmtNet(netFor(bestNetHr).perHour) + '/h', bestNetHr.name + ' (rank #' + bestNetHr.rank + '): net of all costs at the stated scenario, not a payout'));
+    function seg(n, label, cls) {
+      return el('div', { class: 'seg ' + cls, style: 'flex:' + n }, el('b', { text: String(n) }), el('span', { text: label }));
+    }
+    return el('section', { class: 'cover', 'aria-label': 'Evidence summary' },
+      el('h1', { text: DATA.board_size + ' pre-token protocols, ranked by expected value' }),
+      el('p', { class: 'cover-sub', text: 'Expected value = value if launched x peer odds. Value if launched: size curve fitted on the ' + v.fit_n + ' token-recorded protocols with a market cap. Peer odds: ridge logistic model of token presence over all ' + c.total + ' protocols (log TVL, age bucket, 7-day growth, chain count, category/chain dummies read off the snapshot) — a peer benchmark, not a launch forecast. All ' + DATA.watchlist_size + ' watchlist protocols ranked, plus ' + c.early + ' early; no bridged, staked or wrapped product of a token that already trades.' }),
+      el('div', { class: 'cover-stats' },
+        stat('Odds AUC (held out)', v.odds_logit_auc.toFixed(3), 'age buckets ' + v.odds_bucket_auc.toFixed(3) + ' · shuffled-label placebo ' + v.odds_placebo_auc.toFixed(3)),
+        stat('Odds Brier (held out)', v.odds_logit_brier.toFixed(3), 'age buckets ' + v.odds_cv_brier.toFixed(3) + ' · log loss ' + v.odds_logit_logloss.toFixed(3) + ' vs ' + v.odds_cv_logloss.toFixed(3)),
+        stat('Value error, leave-one-out', v.loo_median_abs_log_err.toFixed(2) + ' (x' + Math.exp(v.loo_median_abs_log_err).toFixed(1) + ')', 'median baseline ' + v.baseline_global_median_loo.toFixed(2) + ' · starter ' + v.starter_median_abs_log_err.toFixed(2) + ' · R2 ' + v.r2.toFixed(3)),
+        stat('Walk-forward error', v.walkforward_ols_median_abs_log_err.toFixed(2), 'baseline ' + v.walkforward_global_median.toFixed(2) + ' · Huber ' + v.huber_wf.toFixed(2) + ' but LOO ' + v.huber_loo.toFixed(2) + ', rejected'),
+        stat('Verdicts F/T/S', farm + ' / ' + thin + ' / ' + (DATA.rows.length - farm - thin), 'best FARM net ' + fmtNet(netFor(best).perHour) + '/h: ' + best.name),
+        stat('Rank ranges', '200 refits', 'curve + odds refit each time; read the range, not the point')),
+      el('div', { class: 'ledger', 'aria-label': 'Coverage ledger' },
+        seg(c.ranked, 'ranked (' + DATA.watchlist_size + ' watchlist + ' + c.early + ' early)', 'seg-ranked'),
+        seg(c.pre_token_unranked, 'pre-token counted, not ranked', 'seg-counted'),
+        seg(c.token_recorded, 'token-recorded, set aside', 'seg-live')),
+      el('p', { class: 'cover-sub', text: 'Ledger: ' + c.ranked + ' + ' + c.pre_token_unranked + ' + ' + c.token_recorded + ' = ' + c.total + '/' + c.total + ' protocols accounted for · ' + DATA.fee_unknown_rows + ' rows on chains with no fee figure · board sha256 ' + (DATA.board_sha256 || 'n/a').slice(0, 12) + ' · one function prices this page and board.json.' }));
   }
 
   function controls() {
     var categories = Array.from(new Set(DATA.rows.map(function (r) { return r.category || 'Other'; }))).sort();
     var chains = Array.from(new Set(DATA.rows.reduce(function (acc, r) { return acc.concat(r.chains || []); }, []))).sort();
-    var search = el('input', { type: 'search', id: 'q', placeholder: 'Search name, category or chain', value: state.q, 'aria-label': 'Search the board' });
+    var search = el('input', { type: 'search', id: 'q', placeholder: 'Search protocols', value: state.q, 'aria-label': 'Search the board' });
     search.addEventListener('input', function () { state.q = search.value; writeHash(); render(); });
     var select = el('select', { id: 'category', 'aria-label': 'Filter by category' },
       el('option', { value: 'all', text: 'All categories' }),
@@ -301,9 +271,9 @@
       el('div', { class: 'field' }, el('label', { for: 'chain', text: 'Chain' }), chain),
       el('div', { class: 'field' }, el('label', { for: 'verdict', text: 'Farm verdict' }), verdict),
       el('label', { class: 'check', for: 'watchlist-only' }, wl, ' Watchlist only'),
-      el('div', { class: 'field rate' }, el('label', { for: 'hourly-rate', text: 'Your hour ($/h) — your assumption' }), rate),
-      el('div', { class: 'field' }, el('label', { for: 'deposit', text: 'Deposit — re-prices nets' }), deposit),
-      el('div', { class: 'field' }, el('label', { for: 'drop-share', text: 'Drop pool — re-prices nets' }), drop),
+      el('div', { class: 'field rate' }, el('label', { for: 'hourly-rate', text: 'Your hour ($/h)' }), rate),
+      el('div', { class: 'field' }, el('label', { for: 'deposit', text: 'Deposit' }), deposit),
+      el('div', { class: 'field' }, el('label', { for: 'drop-share', text: 'Drop pool' }), drop),
       el('div', { class: 'field' }, el('span', { class: 'sub', text: 'Token status' }), el('div', { class: 'tabs' }, pre, live)),
       el('span', { class: 'count', text: state.tab === 'pre-token' ? rows().length + ' rows shown' : DATA.live.length + ' live-token protocols' }));
   }
@@ -359,23 +329,23 @@
         el('td', { class: 'num ' + growthClass, text: growth }),
         el('td', { class: 'num', text: fmtAge(r.age_days) }),
         el('td', { class: 'num', text: (r.odds * 100).toFixed(0) + '%' }),
+        el('td', { class: 'num', text: fmtUsd(r.value_if_launched_usd) }),
         el('td', null, el('div', { class: 'implied' },
           el('div', { class: 'bar', 'aria-hidden': 'true' }, el('i', { style: 'width:' + Math.max(3, Math.round((r.implied_value_usd / max) * 100)) + '%' })),
           el('span', { class: 'num', text: fmtUsd(r.implied_value_usd) })),
           el('span', { class: 'band', text: fmtUsd(r.implied_low_usd) + ' - ' + fmtUsd(r.implied_high_usd) })),
         el('td', { class: 'num' }, el('span', { class: net.net >= 0 ? 'pos' : 'neg', text: fmtNet(net.net) }), el('span', { class: 'band', text: fmtNet(net.perHour) + '/h · net #' + netRanks.get(r.slug) })),
-        el('td', null, verdictPill(r.verdict), net.robust ? el('span', { class: 'robust', text: 'ROBUST' }) : null),
-        el('td', null, el('span', { class: 'status', text: 'records no token' })));
+        el('td', null, verdictPill(r.verdict), net.robust ? el('span', { class: 'robust', text: 'ROBUST' }) : null));
       tbody.appendChild(tr);
     });
     return el('div', { class: 'panel' },
       el('div', { class: 'table-wrap' },
         el('table', null,
-          el('caption', { class: 'sub', text: 'Pre-token protocols, strongest implied value first. Select a row for its model, farm economics and farm plan. The band is the 10th-90th percentile over 200 refits. Net is the stated-scenario slice minus all costs: the drop pool is ' + (state.dropShare * 100).toFixed(1) + '% of implied value, the farmed capital is 1% of TVL, your slice is proportional to your deposit within it. ROBUST means the net stays positive even at the band\'s low end.' }),
+          el('caption', { class: 'sub', text: 'Every row records no token. Band and rank range: 10th-90th percentiles over 200 refits of curve and odds. Net: stated-scenario slice minus all costs (drop pool ' + (state.dropShare * 100).toFixed(1) + '% of expected value, farmed capital 1% of TVL, slice proportional to deposit). ROBUST: net positive even at the band low end. Select a row for its plan.' }),
           el('thead', null, el('tr', null,
             sortHeader('implied', 'Rank'), sortHeader('name', 'Protocol'), sortHeader('tvl', 'TVL'),
-            sortHeader('growth', '7d'), sortHeader('age', 'Age'), sortHeader('odds', 'Peer odds'),
-            sortHeader('implied', 'Implied value'), sortHeader('net', 'Net if launch'), el('th', { scope: 'col', text: 'Farm' }), el('th', { scope: 'col', text: 'Token' }))),
+            sortHeader('growth', '7d'), sortHeader('age', 'Age'), sortHeader('odds', 'Odds'),
+            sortHeader('fitted', 'Value if launched'), sortHeader('implied', 'Expected value'), sortHeader('net', 'Net if launch'), el('th', { scope: 'col', text: 'Farm' }))),
           tbody)));
   }
   function liveTable() {
@@ -405,10 +375,10 @@
         el('td', { class: 'num', text: (b.odds * 100).toFixed(0) + '%' }));
     });
     return el('section', { class: 'panel model' },
-      el('h2', { text: 'How implied value is computed, and how wrong it can be' }),
+      el('h2', { text: 'How expected value is computed, and how wrong it can be' }),
       el('p', { class: 'sub', text: 'One function scores every protocol. No name is special-cased, and no row is hand-picked.' }),
       el('div', { class: 'formula' },
-        'implied = fitted_mcap(TVL) x odds(age), fitted from log(mcap/TVL) = ' + v.fit_a.toFixed(3) + ' ' + (v.fit_b < 0 ? '- ' : '+ ') + Math.abs(v.fit_b).toFixed(3) + ' x log(TVL), fitted on the ' + v.fit_n + ' token-recorded protocols with a positive market cap.'),
+        'expected value = value if launched x peer odds. Value if launched is fitted_mcap(TVL) from log(mcap/TVL) = ' + v.fit_a.toFixed(3) + ' ' + (v.fit_b < 0 ? '- ' : '+ ') + Math.abs(v.fit_b).toFixed(3) + ' x log(TVL), fitted on the ' + v.fit_n + ' token-recorded protocols with a positive market cap. Peer odds are a ridge logistic model (' + v.odds_feature_count + ' features) of token presence over all ' + DATA.coverage.total + ' protocols. board.json carries the same number as implied_value_usd, with value_if_launched_usd and odds beside it.'),
       el('div', { class: 'grid2' },
         el('div', { class: 'valid' },
           el('div', null, el('span', { text: 'Fit, R-squared' }), el('b', { text: v.r2.toFixed(3) })),
@@ -418,27 +388,19 @@
           el('div', null, el('span', { text: 'Same test, starter formula (TVL x 0.25)' }), el('b', { text: v.starter_median_abs_log_err.toFixed(2) })),
           el('div', null, el('span', { text: 'Walk-forward, listed before Jun 2025 -> after' }), el('b', { text: 'OLS ' + v.walkforward_ols_median_abs_log_err.toFixed(2) + ' vs median ' + v.walkforward_global_median.toFixed(2) + ' (n=' + v.walkforward_test_n + ')' })),
           el('div', null, el('span', { text: '80% conformal band around the fitted curve' }), el('b', { text: '±' + v.conformal_q80.toFixed(2) + ' log (about x' + Math.exp(v.conformal_q80).toFixed(1) + '); held-out coverage ' + v.conformal_coverage.toFixed(2) + ' over ' + v.conformal_splits + ' seeded splits' })),
-          el('div', null, el('span', { text: 'Rejected: +growth term, leave-one-out' }), el('b', { text: v.growth_term_loo.toFixed(2) + ' (worse)' })),
-          el('div', null, el('span', { text: 'Rejected: +growth and age terms' }), el('b', { text: v.age_term_loo.toFixed(2) + ' (worse)' })),
-          el('div', null, el('span', { text: 'Rejected: quadratic log(TVL) term' }), el('b', { text: v.quadratic_term_loo.toFixed(2) + ' (no better)' })),
-          el('div', null, el('span', { text: 'Rejected: category shrinkage' }), el('b', { text: v.category_shrink_loo.toFixed(2) + ' (worse)' })),
-          el('div', null, el('span', { text: 'Rejected: category shrinkage, n/(n+50)' }), el('b', { text: v.category_shrink_50_loo.toFixed(2) + ' (worse)' })),
-          el('div', null, el('span', { text: 'Rejected: winsorized fit' }), el('b', { text: v.winsorized_loo.toFixed(2) + ' (worse)' })),
-          el('div', null, el('span', { text: 'Rejected: Theil-Sen fit' }), el('b', { text: v.theil_sen_loo.toFixed(2) + ' (worse)' })),
-          el('div', null, el('span', { text: 'Rejected: imputing market-cap-null tokens' }), el('b', { text: v.imputed_curve_loo.toFixed(2) + ' (no change)' })),
-          el('div', null, el('span', { text: 'Rejected: +log age term' }), el('b', { text: v.log_age_loo.toFixed(2) + ' (worse)' })),
-          el('div', null, el('span', { text: 'Rejected: median regression (LAD)' }), el('b', { text: v.lad_loo.toFixed(2) + ' (worse)' })),
-          el('div', null, el('span', { text: 'Rejected: trimmed fit (5% tails dropped)' }), el('b', { text: v.trimmed_loo.toFixed(2) + ' (worse)' })),
-          el('div', null, el('span', { text: 'Rejected: TVL-quintile bin medians' }), el('b', { text: v.quintile_loo.toFixed(2) + ' (worse)' })),
-          el('div', null, el('span', { text: 'Rejected: isotonic (monotone) fit' }), el('b', { text: v.isotonic_loo.toFixed(2) + ' (worse)' })),
-          el('div', null, el('span', { text: 'Tried in radar-8, reverted in radar-9: two-segment split at median TVL' }), el('b', { text: 'LOO ' + v.two_segment_loo.toFixed(2) + ' / walk-forward ' + v.two_segment_wf.toFixed(2) + ' (adopted blended; live dev rate fell 0.941967 to 0.938417; 26% cliff, mean worse, wins 51/128)' })),
-          el('div', null, el('span', { text: 'Odds cross-validation, Brier (lower is better)' }), el('b', { text: v.odds_cv_brier.toFixed(3) + ' with age-not-recorded bucket vs ' + v.odds_cv_brier_no_null.toFixed(3) + ' without' }))),
+          el('div', null, el('span', { text: 'Huber curve (radar-10, reported not adopted)' }), el('b', { text: 'LOO ' + v.huber_loo.toFixed(2) + ' worse, walk-forward ' + v.huber_wf.toFixed(2) + ' better; LOO is the binding bar' })),
+          el('div', null, el('span', { text: 'Rejected on leave-one-out' }), el('b', { text: '+growth ' + v.growth_term_loo.toFixed(2) + ' · +growth+age ' + v.age_term_loo.toFixed(2) + ' · quadratic ' + v.quadratic_term_loo.toFixed(2) + ' · +log age ' + v.log_age_loo.toFixed(2) + ' · LAD ' + v.lad_loo.toFixed(2) + ' · trimmed ' + v.trimmed_loo.toFixed(2) + ' · quintile ' + v.quintile_loo.toFixed(2) + ' · isotonic ' + v.isotonic_loo.toFixed(2) + ' · winsorized ' + v.winsorized_loo.toFixed(2) + ' · Theil-Sen ' + v.theil_sen_loo.toFixed(2) + ' · category shrink ' + v.category_shrink_loo.toFixed(2) + '/' + v.category_shrink_50_loo.toFixed(2) + ' · imputed ' + v.imputed_curve_loo.toFixed(2) })),
+          el('div', null, el('span', { text: 'Tried in radar-8, reverted in radar-9: two-segment split' }), el('b', { text: 'LOO ' + v.two_segment_loo.toFixed(2) + ' / WF ' + v.two_segment_wf.toFixed(2) + '; adopted blended, live dev rate fell 0.941967 to 0.938417' })),
+          el('div', null, el('span', { text: 'Logistic odds, held out (4x5-fold)' }), el('b', { text: 'AUC ' + v.odds_logit_auc.toFixed(3) + ' · Brier ' + v.odds_logit_brier.toFixed(3) + ' · log loss ' + v.odds_logit_logloss.toFixed(3) })),
+          el('div', null, el('span', { text: 'Age-bucket odds, same folds (radar-9)' }), el('b', { text: 'AUC ' + v.odds_bucket_auc.toFixed(3) + ' · Brier ' + v.odds_cv_brier.toFixed(3) + ' · log loss ' + v.odds_cv_logloss.toFixed(3) })),
+          el('div', null, el('span', { text: 'Placebo: shuffled labels, same pipeline' }), el('b', { text: 'AUC ' + v.odds_placebo_auc.toFixed(3) + ' (0.5 = no signal, no leak)' })),
+          el('div', null, el('span', { text: 'Top 20 kept under ablations' }), el('b', { text: (v.ablation_top20 || []).map(function (a) { return a.label + ' ' + a.kept + '/20'; }).join(' · ') }))),
         el('div', null,
-          el('h3', { text: 'Peer odds by age' }),
+          el('h3', { text: 'Age buckets (radar-9 odds, kept for comparison)' }),
           el('table', { class: 'odds' },
             el('thead', null, el('tr', null, el('th', { scope: 'col', text: 'Age with no token' }), el('th', { scope: 'col', text: 'Peers' }), el('th', { scope: 'col', text: 'Record a token' }), el('th', { scope: 'col', text: 'Odds used' }))),
             el('tbody', null, oddsRows)),
-          el('p', { class: 'sub', text: 'Odds are smoothed toward the overall rate (' + (DATA.coverage.token_recorded / DATA.coverage.total * 100).toFixed(0) + '%) with a 20-protocol prior. They are a peer benchmark, not a launch forecast. Protocols whose listing date is not recorded get their own row: 113 such peers record a token 79% of the time, so they are not given the average rate.' }))),
+          el('p', { class: 'sub', text: 'The logistic odds use these age buckets as features, plus log TVL, 7-day growth, chain count, and category/chain dummies counted from the snapshot. Held-out deciles track the actual token rate, so no recalibration is applied. Still a peer benchmark, not a launch forecast: a protocol with no token after four years may be less likely to launch than its peers, not more.' }))),
       el('h3', { text: 'Chain fees — researched, not assumed' }),
       el('p', { class: 'sub', text: 'The snapshot carries no fee, so every fee below was researched from public trackers on 2026-11-22, 2026-11-23 and 2026-11-27 (growthepie, L2Fees.info, GasNow, DataWallet, DeFiStar, OpenChainBench, Ghostdrive, GemWallet trackers, Monad docs). A swap is one DEX swap\'s network fee only; the pool fee (usually 0.25%) is extra and is charged in the farm math where a plan swaps. ' + (DATA.fee_unknown_rows === 0 ? 'Every chain in the snapshot now has a researched figure — the last seven were resolved 2026-11-27 — so no row says the fee is unknown. ' : DATA.fee_unknown_rows + ' of ' + DATA.board_size + ' rows sit on chains with no reliable public figure — those rows say the fee is unknown rather than quoting a guess. ') + 'Gas prices move daily, so every figure is a November-2026 snapshot.' }),
       el('table', { class: 'odds' },
@@ -451,7 +413,7 @@
             el('td', { text: f.quality === 'measured' ? 'measured median' : 'estimate' }));
         }))),
       el('p', { class: 'sub', text: 'Gotchas the plans price in: a first swap costs approve + swap; a first Solana token account costs ~0.00204 SOL rent (~$0.16, refundable); Tron USDT transfers cost $1-$4 when TRX is burned for energy; bridging (~$0.30-$4 per $500 stablecoin bridge) is usually the biggest fee in a plan; and a round trip is 4-6 transactions, so multiply the single-swap figure. Three chains are expensive enough to change a verdict: Canton $1.00, Stacks $0.80 and Bittensor $0.70 per transaction. World Chain swaps may carry a 1% World Money app fee on top (an app fee, not a network fee, and not in the farm math). Noble, Provenance, Canton and Bittensor have no DEX swap — their figures are transfer or average-transaction costs, and the plans say so.' }),
-      el('p', { class: 'warn', text: 'Read the band, not the point. Only ' + v.live_with_mcap + ' of ' + v.token_recorded + ' token-recorded protocols carry a positive market cap, so the curve is fitted on a selected 128, and the median error is still about 3x. A rank range of #3 (2-9) means the protocol held rank 2 to 9 across 200 refits of that curve. The snapshot has no airdrop share and no fee, so no row promises dollars per farmer: the verdict ranks effort, and break-even is time cost plus the plan\'s network fees at November-2026 medians plus the pool fee where it swaps — ' + (DATA.fee_unknown_rows === 0 ? 'no row lacks a reliable fee figure, so every break-even prices its network fees. ' : DATA.fee_unknown_rows + ' rows have no reliable fee figure, and for those the break-even is time cost only. ') + 'Implied value per $1 locked and per hour are priority indexes, not returns: the implied value is the whole protocol\u2019s token value, not a per-farmer share.' }));
+      el('p', { class: 'warn', text: 'Read the band, not the point. Only ' + v.live_with_mcap + ' of ' + v.token_recorded + ' token-recorded protocols carry a positive market cap, so the curve is fitted on a selected 128, and the median error is still about 3x. A rank range of #3 (2-9) means the protocol held rank 2 to 9 across 200 refits of that curve. The snapshot has no airdrop share and no fee, so no row promises dollars per farmer: the verdict ranks effort, and break-even is time cost plus the plan\'s network fees at November-2026 medians plus the pool fee where it swaps — ' + (DATA.fee_unknown_rows === 0 ? 'no row lacks a reliable fee figure, so every break-even prices its network fees. ' : DATA.fee_unknown_rows + ' rows have no reliable fee figure, and for those the break-even is time cost only. ') + 'Implied value per $1 locked and per hour are priority indexes, not returns: the expected value is the whole protocol\u2019s token value, not a per-farmer share.' }));
   }
   var dialog = el('dialog', { class: 'detail', id: 'detail', 'aria-labelledby': 'detail-title' });
   dialog.addEventListener('close', function () { state.selected = null; writeHash(); });
@@ -462,7 +424,7 @@
     writeHash();
     dialog.textContent = '';
     var steps = farmSteps(row);
-    var verdictText = row.verdict === 'farm' ? 'Farm: top quarter by implied value with peer odds at or above 35%. Do the full plan, weekly actions included.'
+    var verdictText = row.verdict === 'farm' ? 'Farm: top quarter by expected value with peer odds at or above 35%. Do the full plan, weekly actions included.'
       : row.verdict === 'thin' ? 'Thin: mid-board, or odds below the farm line. Do the cheap setup, skip most weekly actions.'
       : 'Skip: bottom of the board. The effort is better spent on a higher row.';
     dialog.appendChild(el('div', { class: 'detail-head' },
@@ -472,14 +434,14 @@
         el('p', { class: 'sub', text: (row.category || 'Other') + ' on ' + (row.chains && row.chains.length ? row.chains.join(', ') : 'an unnamed chain') + ' - records no token' })),
       el('button', { class: 'close', type: 'button', 'aria-label': 'Close details', text: 'Close', onclick: function () { dialog.close(); } })));
     dialog.appendChild(el('section', { class: 'detail-section' },
-      el('h3', { text: 'Implied value' }),
+      el('h3', { text: 'Expected value' }),
       el('div', { class: 'equation' },
         el('div', null, el('span', { text: 'TVL' }), el('b', { class: 'num', text: fmtUsd(row.tvl_usd) })),
         el('div', null, el('span', { text: 'Seven-day growth' }), el('b', { class: 'num', text: fmtPct(row.change_7d) })),
         el('div', null, el('span', { text: 'Age with no token' }), el('b', { class: 'num', text: fmtAge(row.age_days) })),
-        el('div', null, el('span', { text: 'Fitted market cap at this TVL' }), el('b', { class: 'num', text: fmtUsd(row.fitted_value_usd) })),
-        el('div', null, el('span', { text: 'Peer odds at this age' }), el('b', { class: 'num', text: (row.odds * 100).toFixed(0) + '%' })),
-        el('div', null, el('span', { text: 'Implied value (fitted x odds)' }), el('b', { class: 'num', text: fmtUsd(row.implied_value_usd) })),
+        el('div', null, el('span', { text: 'Value if launched (fitted market cap)' }), el('b', { class: 'num', text: fmtUsd(row.fitted_value_usd) })),
+        el('div', null, el('span', { text: 'Peer odds (logistic model)' }), el('b', { class: 'num', text: (row.odds * 100).toFixed(0) + '%' })),
+        el('div', null, el('span', { text: 'Expected value (value if launched x odds)' }), el('b', { class: 'num', text: fmtUsd(row.implied_value_usd) })),
         el('div', null, el('span', { text: '10th-90th percentile over 200 refits' }), el('b', { class: 'num', text: fmtUsd(row.implied_low_usd) + ' - ' + fmtUsd(row.implied_high_usd) }))),
       el('p', { class: 'sub', text: 'Model ' + DATA.model_version + ': the same function scores every protocol. This is an estimate, not a price. Growth is shown because the reader should see it; the fitted curve tested it and dropped it, because it made leave-one-out error worse.' })));
     var liveTotal = Math.round(row.time_hours * state.hourlyRate + (row.network_fee_usd || 0) + row.pool_fee_usd);
@@ -516,14 +478,14 @@
         el('div', null, el('span', { text: 'Net if launch (stated scenario)' }), el('b', { class: 'num ' + (net.net >= 0 ? 'pos' : 'neg'), text: fmtNet(net.net) + ' · ' + fmtNet(net.perHour) + '/h' })),
         el('div', null, el('span', { text: 'Net at the band low end' }), el('b', { class: 'num ' + (net.netLow >= 0 ? 'pos' : 'neg'), text: fmtNet(net.netLow) + (net.robust ? ' — ROBUST' : '') })),
         el('div', null, el('span', { text: 'T-bill bar (4% over the hold)' }), el('b', { class: 'num', text: '$' + tbill.toFixed(2) + ' over ' + holdDays + ' days — net is ' + fmtNet(net.net) + (net.net >= tbill ? ', above the bar' : ', below the bar') })),
-        el('div', null, el('span', { text: 'Implied value per $1 of capital' }), el('b', { class: 'num', text: fmtUsd(row.implied_per_capital_usd) + ' (efficiency rank #' + row.eff_rank_capital + ')' })),
-        el('div', null, el('span', { text: 'Implied value per hour' }), el('b', { class: 'num', text: fmtUsd(row.implied_per_hour_usd) + ' (efficiency rank #' + row.eff_rank_hour + ')' }))),
-      el('p', { class: 'sub', text: verdictText + ' Break-even is the airdrop that would have to arrive: your time at your hour above, plus network fees on ' + row.fee_chain + ' at November-2026 medians (' + row.tx_count + ' transactions: approve, setup, one a week, claim)' + (row.pool_fee_usd > 0 ? ', plus the 0.25% pool fee on the swap leg' : '') + '.' + (row.fee_unknown ? ' This chain has no reliable public fee figure, so the break-even above is time cost only — check the live fee before you start.' : '') + ' The snapshot carries no airdrop share, so break-even is the airdrop that would have to arrive, not a payout this row promises. Net if launch is one stated scenario, not a forecast: the drop pool is ' + (state.dropShare * 100).toFixed(1) + '% of implied value, the farmed capital is 1% of TVL, and your slice is proportional to your deposit within it; net is the slice minus all the costs above. Change the deposit or drop share on the page and every net re-prices.' }),
+        el('div', null, el('span', { text: 'Expected value per $1 of capital' }), el('b', { class: 'num', text: fmtUsd(row.implied_per_capital_usd) + ' (efficiency rank #' + row.eff_rank_capital + ')' })),
+        el('div', null, el('span', { text: 'Expected value per hour' }), el('b', { class: 'num', text: fmtUsd(row.implied_per_hour_usd) + ' (efficiency rank #' + row.eff_rank_hour + ')' }))),
+      el('p', { class: 'sub', text: verdictText + ' Break-even is the airdrop that would have to arrive: your time at your hour above, plus network fees on ' + row.fee_chain + ' at November-2026 medians (' + row.tx_count + ' transactions: approve, setup, one a week, claim)' + (row.pool_fee_usd > 0 ? ', plus the 0.25% pool fee on the swap leg' : '') + '.' + (row.fee_unknown ? ' This chain has no reliable public fee figure, so the break-even above is time cost only — check the live fee before you start.' : '') + ' The snapshot carries no airdrop share, so break-even is the airdrop that would have to arrive, not a payout this row promises. Net if launch is one stated scenario, not a forecast: the drop pool is ' + (state.dropShare * 100).toFixed(1) + '% of expected value, the farmed capital is 1% of TVL, and your slice is proportional to your deposit within it; net is the slice minus all the costs above. Change the deposit or drop share on the page and every net re-prices.' }),
       row.fee_basis ? el('p', { class: 'sub', text: 'Fee basis: ' + row.fee_basis + (row.fee_quality === 'estimate' ? ' (estimate, not a measured median).' : '.') }) : null,
       el('p', { class: 'flip', text: 'What would flip this verdict: ' + row.flip_condition }),
       el('h3', { text: 'Deposit sizes — what a bigger deposit costs to lock' }),
       el('table', { class: 'odds tiers' },
-        el('thead', null, el('tr', null, el('th', { scope: 'col', text: 'Deposit' }), el('th', { scope: 'col', text: 'Implied per $1' }), el('th', { scope: 'col', text: 'Break-even' }), el('th', { scope: 'col', text: 'Net if launch' }))),
+        el('thead', null, el('tr', null, el('th', { scope: 'col', text: 'Deposit' }), el('th', { scope: 'col', text: 'EV per $1' }), el('th', { scope: 'col', text: 'Break-even' }), el('th', { scope: 'col', text: 'Net if launch' }))),
         el('tbody', null, tierRows)),
       el('p', { class: 'sub', text: 'Time does not change with the deposit; break-even moves only where the plan swaps (the 0.25% pool fee on a bigger deposit). The snapshot gives no rule that a larger deposit earns a larger share, so a bigger deposit locks more capital for the same time — the plan sizes the recommended deposit above, and these tiers show the cost, not a larger reward.' })));
     dialog.appendChild(el('section', { class: 'detail-section', id: 'farm-plan' },
@@ -549,9 +511,8 @@
     app.textContent = '';
     var shell = el('div', { class: 'shell' });
     shell.appendChild(header());
-    shell.appendChild(kpiStrip());
+    shell.appendChild(cover());
     shell.appendChild(lede());
-    shell.appendChild(evidenceStrip());
     shell.appendChild(controls());
     shell.appendChild(state.tab === 'pre-token' ? boardTable() : liveTable());
     if (state.tab === 'pre-token') shell.appendChild(modelPanel());
